@@ -1,4 +1,4 @@
-# ROS 2 OpenCV Face Tracker: Zero-Latency Edge Perception 🚀
+# ROS 2 OpenCV Face Tracker: Zero-Latency Edge Perception 
 
 ![ROS 2](https://img.shields.io/badge/ROS_2-Humble-22314E?logo=ros)
 ![OpenCV](https://img.shields.io/badge/OpenCV-Python-5C3EE8?logo=opencv)

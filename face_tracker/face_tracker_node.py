@@ -1,60 +1,64 @@
 import rclpy
 from rclpy.node import Node
-from sensor_msgs.msg import Image
-from cv_bridge import CvBridge
 import cv2
 
-class FaceTracker(Node):
+class DirectFaceTracker(Node):
     def __init__(self):
-        super().__init__('face_tracker_node')
+        super().__init__('direct_face_tracker')
         
-        # LAG FIX: Change queue size from 10 to 1. We only want real-time data!
-        self.subscription = self.create_subscription(
-            Image,
-            '/image_raw', 
-            self.image_callback,
-            1) 
-            
-        self.publisher_ = self.create_publisher(Image, '/face_tracking/output', 1)
+        # 1. Connect directly to the camera (Bypassing the publisher node)
+        self.cap = cv2.VideoCapture(2)
         
-        self.br = CvBridge()
+        # Force the hardware to 640x480 immediately
+        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        
+        # 2. Setup the AI
         self.face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
-        
-        # DETECTION FIX: Create a CLAHE object for smart contrast adjustment
         self.clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8,8))
         
-        self.get_logger().info('Face Tracker Node is active. Waiting for camera feed...')
+        # 3. Create a timer to run the tracking loop at a steady 15 FPS
+        self.timer = self.create_timer(1.0 / 15.0, self.track_face)
+        
+        self.get_logger().info('Ultimate Fast Tracker active! Press Ctrl+C to stop.')
 
-    def image_callback(self, data):
-        try:
-            cv_image = self.br.imgmsg_to_cv2(data, desired_encoding='bgr8')
-            gray = cv2.cvtColor(cv_image, cv2.COLOR_BGR2GRAY)
-
-            # Apply the smart CLAHE contrast fix
-            gray = self.clahe.apply(gray)
-
-            # Tweak the detection parameters to be a bit more forgiving
-            faces = self.face_cascade.detectMultiScale(gray, scaleFactor=1.2, minNeighbors=4, minSize=(40, 40))
-
-            for (x, y, w, h) in faces:
-                cv2.rectangle(cv_image, (x, y), (x+w, y+h), (0, 255, 0), 2)
-
-            output_msg = self.br.cv2_to_imgmsg(cv_image, encoding="bgr8")
-            self.publisher_.publish(output_msg)
+    def track_face(self):
+        # Read directly from the hardware
+        ret, frame = self.cap.read()
+        if not ret:
+            return
             
-        except Exception as e:
-            self.get_logger().error(f'Error processing image: {e}')
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        gray = self.clahe.apply(gray)
+
+        # Fast Haar parameters
+        faces = self.face_cascade.detectMultiScale(
+            gray, 
+            scaleFactor=1.3, 
+            minNeighbors=5, 
+            minSize=(80, 80)
+        )
+
+        for (x, y, w, h) in faces:
+            cv2.rectangle(frame, (x, y), (x+w, y+h), (0, 255, 0), 2)
+
+        # Show instantly
+        cv2.imshow("IdeaPad Tracker - Zero Lag Mode", frame)
+        cv2.waitKey(1) 
 
 def main(args=None):
     rclpy.init(args=args)
-    face_tracker = FaceTracker()
+    tracker = DirectFaceTracker()
     
     try:
-        rclpy.spin(face_tracker)
+        rclpy.spin(tracker)
     except KeyboardInterrupt:
         pass
     finally:
-        face_tracker.destroy_node()
+        # Clean up everything safely
+        tracker.cap.release()
+        cv2.destroyAllWindows()
+        tracker.destroy_node()
         rclpy.shutdown()
 
 if __name__ == '__main__':
